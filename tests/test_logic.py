@@ -8,7 +8,7 @@ import pytest
 
 from santabot.dates import normalize_timezone, parse_date, parse_datetime
 from santabot.draw import is_valid_assignment, make_assignment
-from santabot.parsing import extract_code, parse_budget
+from santabot.parsing import extract_code, format_budget, parse_budget
 from santabot.texts import EN, RU
 
 TODAY = date(2026, 11, 30)
@@ -115,15 +115,32 @@ def test_normalize_timezone(text, expected):
 @pytest.mark.parametrize(
     "text, expected",
     [
-        ("3000", (3000, None)),
-        ("3000 ₽", (3000, "₽")),
-        ("3 000 руб", (3000, "₽")),
-        ("$50", (50, "$")),
-        ("50 usd", (50, "$")),
-        ("1.500 €", (1500, "€")),
-        ("99,99 EUR", (100, "€")),
-        ("2000 BYN", (2000, "Br")),
-        ("100 yen", (100, "yen")),
+        # average amount: (amount, None, currency)
+        ("3000", (3000, None, None)),
+        ("3000 ₽", (3000, None, "₽")),
+        ("3 000 руб", (3000, None, "₽")),
+        ("$50", (50, None, "$")),
+        ("50 usd", (50, None, "$")),
+        ("1.500 €", (1500, None, "€")),
+        ("99,99 EUR", (100, None, "€")),
+        ("2000 BYN", (2000, None, "Br")),
+        ("100 yen", (100, None, "yen")),
+        # range: (min, max, currency)
+        ("50-100 €", (50, 100, "€")),
+        ("50 – 100 EUR", (50, 100, "€")),
+        ("$50 - $100", (50, 100, "$")),
+        ("от 3000 до 5000 руб", (3000, 5000, "₽")),
+        ("From 20 to 30 $", (20, 30, "$")),
+        ("3 000 - 5 000 руб", (3000, 5000, "₽")),
+        ("1.500-2.000 €", (1500, 2000, "€")),
+        ("50...100", (50, 100, None)),
+        ("100-50 $", (50, 100, "$")),  # reversed bounds are swapped
+        ("50-50 €", (50, None, "€")),  # equal bounds = one amount
+        # invalid
+        ("50 $ - 100 €", None),  # two different currencies
+        ("1-2-3", None),
+        ("-50", None),
+        ("50-", None),
         ("0", None),
         ("abc", None),
         ("500 something-really-long", None),
@@ -131,6 +148,14 @@ def test_normalize_timezone(text, expected):
 )
 def test_parse_budget(text, expected):
     assert parse_budget(text) == expected
+
+
+def test_format_budget():
+    nbsp = "\u00a0"
+    assert format_budget(3000, "₽", "ru") == f"~3{nbsp}000 ₽"
+    assert format_budget(3000, "₽", "ru", 5000) == f"3{nbsp}000–5{nbsp}000 ₽"
+    assert format_budget(50, "€", "en", 100) == "50–100 €"
+    assert format_budget(1500, "$", "en") == "~1,500 $"
 
 
 def test_extract_code():

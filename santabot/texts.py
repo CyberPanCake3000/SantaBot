@@ -83,10 +83,13 @@ RU: dict[str, str] = {
     ),
     "err_game_name": "Название должно быть от 1 до 64 символов.",
     "create_budget": (
-        "<b>Шаг 2/5.</b> Какая средняя стоимость подарка? Напишите сумму и валюту, "
-        "например: <code>3000 ₽</code> или <code>50 $</code>."
+        "<b>Шаг 2/5.</b> Сколько тратим на подарок? Напишите среднюю сумму или диапазон "
+        "и валюту, например: <code>3000 ₽</code> или <code>50-100 €</code>."
     ),
-    "err_budget": "Не получилось распознать сумму. Пример: <code>3000 ₽</code>",
+    "err_budget": (
+        "Не получилось распознать сумму. Примеры: <code>3000 ₽</code>, <code>50-100 €</code>, "
+        "<code>от 2000 до 3000 руб</code>"
+    ),
     "create_currency": "В какой валюте сумма {amount}?",
     "btn_currency_other": "Другая",
     "create_currency_custom": "Напишите валюту (до 10 символов), например: <code>BYN</code>",
@@ -142,7 +145,7 @@ RU: dict[str, str] = {
     "share_text": "Присоединяйся к Тайному Санте «{name}»! 🎅",
     # ------------------------------------------------------------- game info
     "info_owner": "👑 Организатор: {name}",
-    "info_budget": "💰 Бюджет подарка: ~{budget}",
+    "info_budget": "💰 Бюджет подарка: {budget}",
     "info_draw": "🎲 Жеребьёвка: {date}",
     "info_exchange": "🎁 Обмен подарками: {date}",
     "info_exchange_none": "🎁 Обмен подарками: дата не назначена",
@@ -219,7 +222,7 @@ RU: dict[str, str] = {
         "Ваш получатель: <b>{name}</b>\n\n"
         "💝 Хочет: {wishes}\n"
         "🙅 Не хочет: {dislikes}\n\n"
-        "💰 Бюджет: ~{budget}"
+        "💰 Бюджет: {budget}"
     ),
     "recipient_card_exchange": "\n📅 Обмен подарками: {date}",
     "draw_done": (
@@ -272,7 +275,10 @@ RU: dict[str, str] = {
     "btn_delete": "🗑 Удалить игру",
     "current_value": "\n\nСейчас: {value}",
     "edit_name_prompt": "Напишите новое название игры.{current}",
-    "edit_budget_prompt": "Напишите новый бюджет, например <code>3000 ₽</code>.{current}",
+    "edit_budget_prompt": (
+        "Напишите новый бюджет — среднюю сумму или диапазон, например <code>3000 ₽</code> "
+        "или <code>50-100 €</code>.{current}"
+    ),
     "edit_tz_prompt": "Выберите часовой пояс. Время жеребьёвки сохранится по местным часам.{current}",
     "edit_draw_prompt": "Напишите новую дату жеребьёвки: <code>ДД.ММ.ГГГГ ЧЧ:ММ</code>.{current}",
     "edit_exchange_prompt": "Напишите дату обмена подарками: <code>ДД.ММ.ГГГГ</code>.{current}",
@@ -454,10 +460,13 @@ EN: dict[str, str] = {
     ),
     "err_game_name": "The name must be 1 to 64 characters long.",
     "create_budget": (
-        "<b>Step 2/5.</b> What's the average gift price? Send the amount and currency, "
-        "for example: <code>50 $</code> or <code>3000 ₽</code>."
+        "<b>Step 2/5.</b> How much should a gift cost? Send an average amount or a range "
+        "with the currency, for example: <code>50 $</code> or <code>50-100 €</code>."
     ),
-    "err_budget": "I couldn't read the amount. Example: <code>50 $</code>",
+    "err_budget": (
+        "I couldn't read the amount. Examples: <code>50 $</code>, <code>50-100 €</code>, "
+        "<code>from 20 to 30 usd</code>"
+    ),
     "create_currency": "Which currency is {amount} in?",
     "btn_currency_other": "Other",
     "create_currency_custom": "Type the currency (up to 10 characters), for example: <code>BYN</code>",
@@ -512,7 +521,7 @@ EN: dict[str, str] = {
     "share_text": "Join the Secret Santa “{name}”! 🎅",
     # ------------------------------------------------------------- game info
     "info_owner": "👑 Organizer: {name}",
-    "info_budget": "💰 Gift budget: ~{budget}",
+    "info_budget": "💰 Gift budget: {budget}",
     "info_draw": "🎲 Draw: {date}",
     "info_exchange": "🎁 Gift exchange: {date}",
     "info_exchange_none": "🎁 Gift exchange: no date set",
@@ -586,7 +595,7 @@ EN: dict[str, str] = {
         "🎁 Your recipient: <b>{name}</b>\n\n"
         "💝 Would like: {wishes}\n"
         "🙅 Doesn't want: {dislikes}\n\n"
-        "💰 Budget: ~{budget}"
+        "💰 Budget: {budget}"
     ),
     "recipient_card_exchange": "\n📅 Gift exchange: {date}",
     "draw_done": (
@@ -640,7 +649,10 @@ EN: dict[str, str] = {
     "btn_delete": "🗑 Delete the game",
     "current_value": "\n\nCurrently: {value}",
     "edit_name_prompt": "Send the new game name.{current}",
-    "edit_budget_prompt": "Send the new budget, for example <code>50 $</code>.{current}",
+    "edit_budget_prompt": (
+        "Send the new budget — an average amount or a range, for example <code>50 $</code> "
+        "or <code>50-100 €</code>.{current}"
+    ),
     "edit_tz_prompt": "Choose the timezone. The draw keeps the same local time.{current}",
     "edit_draw_prompt": "Send the new draw date: <code>DD.MM.YYYY HH:MM</code>.{current}",
     "edit_exchange_prompt": "Send the gift exchange date: <code>DD.MM.YYYY</code>.{current}",

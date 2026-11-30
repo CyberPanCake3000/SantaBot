@@ -28,6 +28,7 @@ from santabot.draw import is_valid_assignment
 from santabot.handlers import build_router
 from santabot.keyboards import AnonCb, CurCb, EditCb, GameCb, ProfileCb, TzCb, UserCb, WizCb
 from santabot.middlewares import UserMiddleware
+from santabot.parsing import parse_budget
 from santabot.repo import Repo, Status
 from santabot.scheduler import Scheduler
 from santabot.services import Services
@@ -37,6 +38,7 @@ TZ = "Europe/Moscow"
 BOT_USER = {"id": 42, "is_bot": True, "first_name": "Santa", "username": "santa_test_bot"}
 
 OWNER, ANNA, BOB, CARL, LATE = 1001, 2001, 2002, 2003, 2004
+NBSP = "\u00a0"  # thousands separator in Russian amounts
 
 # Module-level routers can only be attached once, so the tree is built once and
 # re-attached to a fresh Dispatcher in every test.
@@ -203,16 +205,18 @@ def local_at(day_offset: int, hour: int, minute: int = 0) -> datetime:
     return local_to_utc(naive, TZ)
 
 
-async def create_game(h: Harness) -> dict:
+async def create_game(h: Harness, budget: str = "3000") -> dict:
     today = utc_to_local(datetime.now(timezone.utc), TZ).date()
+    expected_budget = parse_budget(budget)
     draw_day = today + timedelta(days=2)
     exchange_day = today + timedelta(days=10)
     await h.text(OWNER, "/start")
     await h.text(OWNER, "/new")
     await h.text(OWNER, "Офис <2026>")
-    await h.text(OWNER, "3000")
-    assert "валюте" in h.session.last(OWNER)
-    await h.click(OWNER, CurCb(code="0"))
+    await h.text(OWNER, budget)
+    if expected_budget.currency is None:
+        assert "валюте" in h.session.last(OWNER)
+        await h.click(OWNER, CurCb(code="0"))  # ₽
     await h.click(OWNER, TzCb(idx=1))  # Europe/Moscow
     await h.text(OWNER, "31.02.2030")
     assert "Не понял дату" in h.session.last(OWNER)
@@ -227,7 +231,9 @@ async def create_game(h: Harness) -> dict:
     assert len(games) == 1
     game = games[0]
     assert game["name"] == "Офис <2026>"
-    assert game["budget"] == 3000 and game["currency"] == "₽"
+    assert game["budget"] == expected_budget.amount
+    assert game["budget_max"] == expected_budget.amount_max
+    assert game["currency"] == (expected_budget.currency or "₽")
     assert game["exchange_date"] == exchange_day.isoformat()
     texts = h.session.texts(OWNER)
     assert any("Офис &lt;2026&gt;" in t and game["code"] in t for t in texts), "invite message with escaped name"
@@ -277,6 +283,14 @@ async def test_full_game(h: Harness) -> None:
     assert "changed the settings" in h.session.last(ANNA)
     assert "изменил настройки" in h.session.last(CARL)
 
+    # ...and to a range; the currency stays the same when it isn't typed.
+    await h.click(OWNER, EditCb(field="budget", gid=gid))
+    await h.text(OWNER, "от 4000 до 6000")
+    game = await h.repo.get_game(gid)
+    assert (game["budget"], game["budget_max"], game["currency"]) == (4000, 6000, "₽")
+    assert "4,000–6,000 ₽" in h.session.last(ANNA)
+    assert f"4{NBSP}000–6{NBSP}000 ₽" in h.session.last(CARL)
+
     # Day before the draw: notifications + Bob's daily reminder.
     sched = Scheduler(h.svc)
     h.session.reset()
@@ -299,6 +313,7 @@ async def test_full_game(h: Harness) -> None:
     assert is_valid_assignment(mapping, ids, game["exclusions"])
     for uid in ids:
         assert any("Жеребьёвка" in t or "draw in" in t for t in h.session.texts(uid)), uid
+    assert any(f"Бюджет: 4{NBSP}000–6{NBSP}000 ₽" in t for t in h.session.texts(OWNER))
     # Wishes are HTML-escaped in the recipient card.
     santa_of_anna = next(u for u, r in mapping.items() if r == ANNA)
     assert any("Socks &amp; &lt;b&gt;tea&lt;/b&gt;" in t for t in h.session.texts(santa_of_anna))
@@ -406,6 +421,27 @@ async def test_interrupted_disband_is_cleaned_up(h: Harness) -> None:
     assert await h.repo.purge_finished_games() == 1
     assert await h.repo.get_game(game["_id"]) is None
     assert await h.repo.list_participants(game["_id"]) == []
+
+
+async def test_budget_range_in_wizard(h: Harness) -> None:
+    game = await create_game(h, budget="50-100 €")  # currency typed -> no currency question
+    gid = str(game["_id"])
+    invite = next(t for t in h.session.texts(OWNER) if "Приглашаю" in t)
+    assert "Бюджет подарка: 50–100 €" in invite and "~50" not in invite
+
+    # Back to an average amount: the range is dropped, "~" comes back, € is kept.
+    await h.click(OWNER, EditCb(field="budget", gid=gid))
+    assert "50–100 €" in h.session.last(OWNER)  # current value in the prompt
+    await h.text(OWNER, "70")
+    game = await h.repo.get_game(gid)
+    assert (game["budget"], game["budget_max"], game["currency"]) == (70, None, "€")
+    assert "Бюджет подарка: ~70 €" in h.session.last(OWNER)
+
+    # Garbage is rejected with examples.
+    await h.click(OWNER, EditCb(field="budget", gid=gid))
+    await h.text(OWNER, "50 $ - 100 €")
+    assert "50-100 €" in h.session.last(OWNER)
+    assert (await h.repo.get_game(gid))["currency"] == "€"
 
 
 async def test_draw_failure_and_manual_draw(h: Harness) -> None:

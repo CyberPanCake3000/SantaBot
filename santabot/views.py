@@ -11,7 +11,7 @@ from .texts import t
 
 
 def budget(game: Doc, lang: str) -> str:
-    return h(format_budget(game["budget"], game["currency"], lang))
+    return h(format_budget(game["budget"], game["currency"], lang, game.get("budget_max")))
 
 
 def draw_when(game: Doc, lang: str) -> str:

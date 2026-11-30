@@ -23,7 +23,7 @@ from ..dates import (
 )
 from ..filters import TEXT, private_router
 from ..keyboards import CurCb, TzCb, WizCb
-from ..parsing import CURRENCY_CHOICES, normalize_currency, parse_budget
+from ..parsing import CURRENCY_CHOICES, format_amount, normalize_currency, parse_budget
 from ..repo import Doc, Status
 from ..screens import respond
 from ..services import Services
@@ -47,6 +47,7 @@ def draft_game(data: dict) -> Doc:
     return {
         "name": data["name"],
         "budget": data["budget"],
+        "budget_max": data.get("budget_max"),
         "currency": data["currency"],
         "timezone": tz,
         "draw_at": local_to_utc(datetime.fromisoformat(data["draw_local"]), tz),
@@ -92,13 +93,13 @@ async def got_budget(message: Message, state: FSMContext, lang: str) -> None:
     if parsed is None:
         await message.answer(t(lang, "err_budget"), reply_markup=kb.wizard_cancel(lang))
         return
-    amount, currency = parsed
-    await state.update_data(budget=amount)
-    if currency is None:
+    await state.update_data(budget=parsed.amount, budget_max=parsed.amount_max)
+    if parsed.currency is None:
         await state.set_state(CreateGame.currency)
+        amount = format_amount(parsed.amount, lang, parsed.amount_max)
         await message.answer(t(lang, "create_currency", amount=amount), reply_markup=kb.currencies(lang))
         return
-    await state.update_data(currency=currency)
+    await state.update_data(currency=parsed.currency)
     await ask_timezone(message, state, lang)
 
 

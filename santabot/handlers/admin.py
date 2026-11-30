@@ -163,9 +163,12 @@ async def got_setting_value(message: Message, state: FSMContext, svc: Services, 
         parsed = parse_budget(text)
         if parsed is None:
             return await fail(t(lang, "err_budget"))
-        amount, currency = parsed[0], parsed[1] or game["currency"]
-        updates = {"budget": amount, "currency": currency}
-        change = lambda l: t(l, "info_budget", budget=h(format_budget(amount, currency, l)))  # noqa: E731
+        # A budget typed without a currency keeps the game's current currency.
+        amount, amount_max, currency = parsed.amount, parsed.amount_max, parsed.currency or game["currency"]
+        updates = {"budget": amount, "budget_max": amount_max, "currency": currency}
+        change = lambda l: t(  # noqa: E731
+            l, "info_budget", budget=h(format_budget(amount, currency, l, amount_max))
+        )
 
     elif field == "draw":
         if game["status"] != Status.REGISTRATION:
