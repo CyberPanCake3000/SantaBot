@@ -1,0 +1,37 @@
+[Unit]
+Description=SantaBot - Secret Santa Telegram bot
+# Start after the network and a local MongoDB (if there is one on this server).
+After=network-online.target mongod.service
+Wants=network-online.target
+# Never give up restarting: e.g. MongoDB or Telegram may be unavailable for a while.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=santabot
+Group=santabot
+WorkingDirectory=/opt/santabot
+EnvironmentFile=/opt/santabot/.env
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/santabot/.venv/bin/python -m santabot
+Restart=always
+RestartSec=5
+
+# Hardening. The bot writes nothing to disk (logs go to journald, data to MongoDB),
+# so the whole filesystem can be read-only for it.
+# If the service fails with "status=226/NAMESPACE" (some OpenVZ/LXC VPS don't support
+# this isolation), comment out the lines below and run: systemctl daemon-reload
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

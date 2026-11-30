@@ -1,4 +1,7 @@
-aiogram>=3.34,<4
+# aiogram 3.33+ fails to import on Python 3.11.2 (Debian 12) and early 3.12.x because of a
+# CPython typing bug, and 3.32+ needs Python 3.11+. The bot doesn't need newer Bot API
+# features, so this range runs on the system Python of Ubuntu 22.04/24.04 and Debian 12.
+aiogram>=3.31,<3.33
 pymongo>=4.13,<5
 python-dotenv>=1.0
 tzdata>=2024.1

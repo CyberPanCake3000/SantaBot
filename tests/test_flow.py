@@ -168,6 +168,7 @@ async def h() -> AsyncGenerator[Harness, None]:
         bot_token="42:TEST",
         mongo_uri=MONGO_URI,
         mongo_db=db_name,
+        default_timezone=TZ,
         notify_hour=11,
         default_draw_time=time(12, 0),
         min_participants=3,
@@ -393,7 +394,8 @@ async def test_farewell_for_organizer_who_does_not_play(h: Harness) -> None:
     h.session.reset()
     await sched.tick(local_at(11, 12))
     assert await h.repo.get_game(gid) is None
-    assert "Спасибо, что подарили друзьям этот праздник" in h.session.last(OWNER)
+    organizer_bye = h.session.last(OWNER)
+    assert "подошла к концу" in organizer_bye and "Без организатора" in organizer_bye
     for uid in (ANNA, BOB, CARL):
         assert "Спасибо, что были Тайным Сантой" in h.session.last(uid)
 

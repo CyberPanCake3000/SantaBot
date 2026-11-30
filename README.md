@@ -1,6 +1,6 @@
 # 🎅 SantaBot — Тайный Санта в Telegram
 
-Telegram-бот для игры в Тайного Санту. Python 3.11+, [aiogram 3](https://docs.aiogram.dev/), MongoDB (нативный async-драйвер `pymongo`).
+Telegram-бот для игры в Тайного Санту. Python 3.10+, [aiogram 3](https://docs.aiogram.dev/), MongoDB (нативный async-драйвер `pymongo`). На сервере работает как сервис systemd.
 
 ## Возможности
 
@@ -92,23 +92,119 @@ Telegram-бот для игры в Тайного Санту. Python 3.11+, [aio
 2. `/setjoingroups` → выберите бота → **Disable**: бота нельзя будет добавить в группы.
 3. (Необязательно) `/setdescription` и `/setuserpic`. Команды меню бот выставляет сам при запуске.
 
-### 2a. Docker (проще всего)
+### 2. Сервер: systemd
+
+Подходит любой Linux с systemd и Python 3.10+: Ubuntu 22.04/24.04, Debian 12 и т.д. Скрипт установки проверен на Ubuntu 24.04.
+
+#### MongoDB
+
+Если MongoDB на сервере ещё нет, установите её из официального репозитория. Ниже команды для Ubuntu 24.04; для 22.04 замените `noble` на `jammy`. Для других систем см. [инструкцию MongoDB](https://www.mongodb.com/docs/manual/administration/install-on-linux/).
 
 ```bash
-cp .env.example .env
+sudo apt-get install -y gnupg curl
 ```
-
-Впишите `BOT_TOKEN` в `.env` и запустите:
 
 ```bash
-docker compose up -d --build
+curl -fsSL https://www.mongodb.org/static/pgp/server-8.0.asc | sudo gpg -o /usr/share/keyrings/mongodb-server-8.0.gpg --dearmor
 ```
 
-MongoDB поднимется в соседнем контейнере, данные сохранятся в volume `mongo-data`.
+```bash
+echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
+```
 
-### 2b. Локально
+```bash
+sudo apt-get update && sudo apt-get install -y mongodb-org
+```
 
-Нужен Python 3.11+ и запущенная MongoDB. Тесты прогонялись на Python 3.14. На 3.12.1 aiogram 3.34 не импортируется из-за бага в `typing`: если у вас 3.12, поставьте свежую патч-версию.
+```bash
+sudo systemctl enable --now mongod
+```
+
+По умолчанию MongoDB слушает только `127.0.0.1`, так и оставьте. Открывать порт 27017 наружу не нужно: бот подключается локально.
+
+#### Бот
+
+```bash
+sudo apt-get install -y git python3 python3-venv
+```
+
+```bash
+git clone <адрес-вашего-репозитория> santabot && cd santabot
+```
+
+Можно и просто залить папку проекта на сервер через `scp`: скрипт берёт из неё только код, `.venv` с Мака ему не мешает.
+
+```bash
+sudo ./deploy/install.sh
+```
+
+При первом запуске скрипт создаст `/opt/santabot/.env`. Впишите туда токен и запустите бота:
+
+```bash
+sudo nano /opt/santabot/.env
+```
+
+```bash
+sudo systemctl restart santabot
+```
+
+Если `.env` уже лежит в папке проекта, скрипт при первой установке скопирует его, и бот запустится сразу. Существующий `/opt/santabot/.env` скрипт никогда не перезаписывает.
+
+**Что делает `deploy/install.sh`** (и почему с правами не будет проблем):
+
+- создаёт системного пользователя `santabot` без шелла и возможности входа, от его имени работает бот;
+- копирует код в `/opt/santabot`, создаёт там venv и ставит зависимости;
+- выставляет права: код и venv принадлежат root, бот может их только читать; `.env` с токеном — `root:santabot`, режим `640`, читать его могут только root и бот. Бот ничего не пишет на диск: логи уходят в journald, данные в MongoDB;
+- проверяет, что пользователь `santabot` может прочитать конфиг и загрузить код, так что ошибка прав всплывёт сразу при установке, а не потом на проде;
+- ставит и включает [`santabot.service`](deploy/santabot.service): автозапуск при загрузке сервера, перезапуск при падении (например, если MongoDB или Telegram временно недоступны). Затем перезапускает бота и, если тот не стартовал, показывает последние строки лога.
+
+Повторный запуск скрипта безопасен: так бот и обновляется.
+
+#### Управление
+
+| Что | Команда |
+|---|---|
+| Статус | `sudo systemctl status santabot` |
+| Логи в реальном времени | `sudo journalctl -u santabot -f` |
+| Перезапуск (например, после правки `.env`) | `sudo systemctl restart santabot` |
+| Остановить / запустить | `sudo systemctl stop santabot` / `sudo systemctl start santabot` |
+
+Обновить бота до новой версии:
+
+```bash
+git pull && sudo ./deploy/install.sh
+```
+
+Удалить бота (данные в MongoDB останутся):
+
+```bash
+sudo systemctl disable --now santabot
+```
+
+```bash
+sudo rm -rf /etc/systemd/system/santabot.service /opt/santabot && sudo systemctl daemon-reload
+```
+
+```bash
+sudo userdel santabot
+```
+
+#### Если что-то пошло не так
+
+Сначала смотрите логи: `sudo journalctl -u santabot -n 50`.
+
+- **`status=226/NAMESPACE`.** Некоторые VPS на OpenVZ/LXC не поддерживают изоляцию, которую включает unit-файл. Закомментируйте блок «Hardening» в `deploy/santabot.service` и запустите `sudo ./deploy/install.sh` ещё раз.
+- **`ServerSelectionTimeoutError`.** Бот не достучался до MongoDB: проверьте `sudo systemctl status mongod` и `MONGO_URI` в `/opt/santabot/.env`.
+- **`TelegramUnauthorizedError`.** Неверный `BOT_TOKEN`.
+- **`TelegramConflictError`** (*terminated by other getUpdates request*). Бот с этим же токеном уже запущен где-то ещё, например у вас на ноутбуке. Остановите вторую копию.
+- **`mongod` падает с `Illegal instruction` / `status=4/ILL`.** MongoDB 5.0+ требует процессор с поддержкой AVX, а на некоторых дешёвых VPS его нет. Попросите у провайдера тариф с AVX или поставьте MongoDB 4.4.
+- **Нужен другой Python.** Скрипт берёт системный `python3`. Другой интерпретатор указывается так: `sudo PYTHON=python3.12 ./deploy/install.sh`.
+
+### 3. Локально (для разработки)
+
+Нужен Python 3.10+ и запущенная MongoDB.
+
+> Версия aiogram закреплена в диапазоне 3.31–3.32. Начиная с 3.33 aiogram не импортируется на Python 3.11.2 (системный Python в Debian 12) и ранних 3.12.x из-за бага в `typing`, а 3.32+ требует Python 3.11+. Новые возможности Bot API боту не нужны, зато он работает на системном Python популярных дистрибутивов. Проверено на Python 3.10.12, 3.11.2, 3.12.3 и 3.14.
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
@@ -162,6 +258,9 @@ santabot/
 ├── states.py        состояния FSM (пошаговые сценарии)
 ├── middlewares.py   регистрация пользователя и язык
 └── handlers/        обработчики: menu, create, join, game, admin, groups, fallback
+deploy/
+├── install.sh       установка/обновление на сервере как сервиса systemd
+└── santabot.service unit-файл systemd
 tests/
 ├── test_logic.py    жеребьёвка, даты, бюджет, полнота переводов
 └── test_flow.py     сквозные сценарии на настоящей MongoDB с фейковым Telegram API
@@ -176,7 +275,7 @@ tests/
 
 ## Тесты
 
-Сквозным тестам нужна MongoDB. По умолчанию они ищут её на порту 27018; если базы нет, эти тесты пропускаются.
+Сквозным тестам нужна MongoDB. По умолчанию они ищут её на порту 27018; если базы нет, эти тесты пропускаются. На машине разработчика её удобно поднять, например, в Docker (к запуску бота на сервере это отношения не имеет):
 
 ```bash
 docker run -d --rm --name santabot-test-mongo -p 27018:27017 mongo:7
